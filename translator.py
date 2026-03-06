@@ -21,6 +21,9 @@ from rich.panel import Panel
 from rich.text import Text
 from rich import print as rich_print
 from openai import OpenAI
+from prompt_toolkit import PromptSession
+from prompt_toolkit.history import FileHistory
+from prompt_toolkit.formatted_text import HTML
 
 
 app = typer.Typer()
@@ -64,7 +67,7 @@ def translate_text(
         }
 
         completion = client.chat.completions.create(
-            model="qwen-mt-turbo",
+            model="qwen-mt-plus",
             messages=messages,
             extra_body={
                 "translation_options": translation_options
@@ -121,52 +124,64 @@ def translate(
 def interactive():
     """
     Start interactive translation mode with automatic language detection.
-    Enter 'quit' or 'exit' to stop.
+    Type 'quit' or 'exit' to stop. Ctrl+D also exits.
+    Ctrl+C cancels the current input line.
     """
-    console.print(Panel("[bold blue]Qwen-MT Interactive Translator[/bold blue]\n"
-                       "Enter 'quit' or 'exit' to stop.\n"
-                       "Text language will be automatically detected.", expand=False))
-    
+    console.print(Panel(
+        "[bold blue]Qwen-MT Interactive Translator[/bold blue]\n"
+        "Auto-detects language: Chinese <-> English\n"
+        "[dim]quit/exit to stop | Ctrl+D to exit | Ctrl+C to cancel input | Up/Down for history[/dim]",
+        expand=False,
+    ))
+
+    history_path = os.path.expanduser("~/.qwen_mt_history")
+    session: PromptSession[str] = PromptSession(
+        history=FileHistory(history_path),
+    )
+
     while True:
-        console.print("\n[bold green]Enter text to translate:[/bold green]")
         try:
-            text = input()
+            text = session.prompt(HTML("<ansigreen><b>Translate&gt; </b></ansigreen>"))
         except KeyboardInterrupt:
-            console.print("\n[bold blue]Goodbye![/bold blue]")
-            break
+            # Ctrl+C: cancel current input, continue loop
+            continue
         except EOFError:
-            console.print("\n[bold blue]Goodbye![/bold blue]")
+            # Ctrl+D: exit
+            console.print("[bold blue]Goodbye![/bold blue]")
             break
-        
+
         if text.lower() in ['quit', 'exit']:
             console.print("[bold blue]Goodbye![/bold blue]")
             break
-            
+
         if not text.strip():
             continue
-            
+
         # Auto-detect source language
         source = detect_language(text)
-        
+
         # Determine target language
         target = "English" if source == "Chinese" else "Chinese"
-            
+
+        console.print(f"[dim]{source} → {target}[/dim]")
+
         # Perform translation
         with console.status("[bold yellow]Translating...", spinner="clock"):
             translated_text = translate_text(text, source, target)
-        
+
         if translated_text:
-            console.print("[bold blue]Translation:[/bold blue]")
             console.print(Panel(translated_text, title=f"[italic]{target}[/italic]", border_style="blue"))
         else:
             console.print("[red]Translation failed.[/red]")
 
-@app.callback()
-def callback():
+@app.callback(invoke_without_command=True)
+def callback(ctx: typer.Context):
     """
     Qwen-MT Translator CLI - A simple translation tool using Alibaba's Qwen-MT model.
+    Runs interactive mode by default if no subcommand is given.
     """
-    pass
+    if ctx.invoked_subcommand is None:
+        interactive()
 
 if __name__ == "__main__":
     app()
