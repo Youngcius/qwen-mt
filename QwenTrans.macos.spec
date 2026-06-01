@@ -1,9 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 from pathlib import Path
 
 
 ROOT = Path(SPECPATH)
 APP_NAME = "QwenTrans"
+APP_VERSION = os.environ.get("QWENTRANS_VERSION", "0.1.0")
 ICON_PATH = ROOT / "build_assets" / "QwenTrans.icns"
 DATA_FILES = []
 
@@ -73,6 +75,8 @@ app = BUNDLE(
     info_plist={
         "CFBundleDisplayName": APP_NAME,
         "CFBundleName": APP_NAME,
+        "CFBundleShortVersionString": APP_VERSION,
+        "CFBundleVersion": APP_VERSION,
         "NSHighResolutionCapable": True,
     },
 )

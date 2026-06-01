@@ -7,7 +7,7 @@ from typing import Optional
 import PySide6
 from openai import OpenAI
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, Signal, Slot
-from PySide6.QtGui import QFont, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QFont, QIcon, QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -91,7 +91,8 @@ def translate_shortcut_label() -> str:
 
 
 def translate_shortcut_sequences() -> list[QKeySequence]:
-    modifier = "Meta" if sys.platform == "darwin" else "Ctrl"
+    # In Qt shortcut strings on macOS, "Ctrl" maps to the Command key.
+    modifier = "Ctrl"
     return [
         QKeySequence(f"{modifier}+Return"),
         QKeySequence(f"{modifier}+Enter"),
@@ -188,6 +189,16 @@ class TranslatorWindow(QMainWindow):
 
         self.clear_shortcut = QShortcut(QKeySequence(Qt.Key_Escape), self)
         self.clear_shortcut.activated.connect(self.clear_fields)
+
+        if sys.platform == "darwin":
+            self.delete_to_line_start_shortcut = QShortcut(
+                QKeySequence("Ctrl+Backspace"),
+                self.input_edit,
+            )
+            self.delete_to_line_start_shortcut.setContext(Qt.WidgetShortcut)
+            self.delete_to_line_start_shortcut.activated.connect(
+                self.delete_input_to_line_start
+            )
 
         source_layout = QVBoxLayout()
         source_layout.setContentsMargins(0, 0, 0, 0)
@@ -293,6 +304,21 @@ class TranslatorWindow(QMainWindow):
         self.input_edit.clear()
         self.output_edit.clear()
         self.statusBar().showMessage("Ready")
+
+    @Slot()
+    def delete_input_to_line_start(self) -> None:
+        if self.input_edit.isReadOnly():
+            return
+        cursor = self.input_edit.textCursor()
+        if cursor.hasSelection():
+            cursor.removeSelectedText()
+        else:
+            cursor.movePosition(
+                QTextCursor.StartOfLine,
+                QTextCursor.KeepAnchor,
+            )
+            cursor.removeSelectedText()
+        self.input_edit.setTextCursor(cursor)
 
     @Slot()
     def update_copy_button(self) -> None:

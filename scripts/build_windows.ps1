@@ -5,6 +5,16 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$RunningOnWindows = $env:OS -eq "Windows_NT"
+if ($PSVersionTable.PSEdition -eq "Core") {
+    $RunningOnWindows = $IsWindows
+}
+
+if (-not $RunningOnWindows) {
+    Write-Error "This script must be run on Windows."
+    exit 1
+}
+
 $ProjectRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $ProjectRoot
 
@@ -27,10 +37,25 @@ if (-not (Test-Path $BuildPython)) {
     Invoke-Checked { python -m venv $BuildVenv }
 }
 
-Invoke-Checked { & $BuildPython -m pip install --upgrade pip }
+if ($env:QWENTRANS_UPGRADE_PIP -eq "1") {
+    Invoke-Checked { & $BuildPython -m pip install --upgrade pip }
+}
 Invoke-Checked { & $BuildPython -m pip install -r requirements.txt }
 Invoke-Checked { & $BuildPython -m pip install -r requirements-build.txt }
-Invoke-Checked { & $BuildPython -m PyInstaller --noconfirm --clean QwenTrans.windows.spec }
+$HadQwenTransVersion = Test-Path Env:\QWENTRANS_VERSION
+$PreviousQwenTransVersion = $env:QWENTRANS_VERSION
+$env:QWENTRANS_VERSION = $Version
+try {
+    Invoke-Checked { & $BuildPython -m PyInstaller --noconfirm --clean QwenTrans.windows.spec }
+}
+finally {
+    if ($HadQwenTransVersion) {
+        $env:QWENTRANS_VERSION = $PreviousQwenTransVersion
+    }
+    else {
+        Remove-Item Env:\QWENTRANS_VERSION -ErrorAction SilentlyContinue
+    }
+}
 
 New-Item -ItemType Directory -Force -Path "release" | Out-Null
 
