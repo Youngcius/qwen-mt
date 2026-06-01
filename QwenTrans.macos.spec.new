@@ -1,0 +1,63 @@
+# -*- mode: python ; coding: utf-8 -*-
+
+import os
+
+
+APP_NAME = "QwenTrans"
+APP_ICON = "build_assets/QwenTrans.icns"
+BUNDLE_ID = "com.qwentrans.app"
+APP_VERSION = os.environ.get("QWENTRANS_VERSION", "0.1.0")
+
+
+a = Analysis(
+    ["translator_gui.py"],
+    pathex=[],
+    binaries=[],
+    datas=[("favicon.ico", ".")],
+    hiddenimports=[],
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+    optimize=0,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name=APP_NAME,
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=True,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+    icon=[APP_ICON],
+)
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name=APP_NAME,
+)
+app = BUNDLE(
+    coll,
+    name=f"{APP_NAME}.app",
+    icon=APP_ICON,
+    bundle_identifier=BUNDLE_ID,
+    info_plist={
+        "CFBundleShortVersionString": APP_VERSION,
+        "CFBundleVersion": APP_VERSION,
+    },
+)

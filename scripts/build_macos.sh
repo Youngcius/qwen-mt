@@ -17,7 +17,7 @@ fi
 "$BUILD_PYTHON" -m pip install --upgrade pip
 "$BUILD_PYTHON" -m pip install -r requirements.txt
 "$BUILD_PYTHON" -m pip install -r requirements-build.txt
-"$BUILD_PYTHON" -m PyInstaller --noconfirm --clean QwenTrans.macos.spec
+QWENTRANS_VERSION="$VERSION" "$BUILD_PYTHON" -m PyInstaller --noconfirm --clean QwenTrans.macos.spec
 
 mkdir -p release
 DMG_PATH="release/QwenTrans-${VERSION}-macOS.dmg"
