@@ -1,187 +1,238 @@
 #!/usr/bin/env python
-"""
-Suggestions:
-- If you want to translate a text with high quality, you should use qwen-mt-plus model.
-- If you want to translate a text with fast speed or low cost, you should use qwen-mt-turbo model.
+"""QwenTrans on the command line.
 
-Model Parameters and Costs:
-+---------------+--------------+------------+------------+----------------------+----------------------+
-|   Model Name  |Context Length| Max Input  | Max Output | Input Cost(per 1k)   | Output Cost(per 1k)  |
-+---------------+--------------+------------+------------+----------------------+----------------------+
-| qwen-mt-plus  | 4,096        | 2,048      | 2,048      | 0.0018               | 0.0054               |
-| qwen-mt-turbo | N/A          | N/A        | N/A        | 0.0007               | 0.00195              |
-+---------------+--------------+------------+------------+----------------------+----------------------+
+    translator                      interactive session
+    translator 投射                  a word opens its dictionary entry
+    translator "Hello, world"       a sentence is translated
+    translator :en 卷                :en / :zh set the target language
+    translator :d look forward to   :d / :t force a dictionary entry or a plain translation
 """
 
 import os
-import re
+import sys
+from typing import List
+
 import typer
+from prompt_toolkit import PromptSession
+from prompt_toolkit.formatted_text import HTML
+from prompt_toolkit.history import FileHistory
 from rich.console import Console
+from rich.live import Live
+from rich.markup import escape
+from rich.padding import Padding
 from rich.panel import Panel
 from rich.text import Text
-from rich import print as rich_print
-from openai import OpenAI
-from prompt_toolkit import PromptSession
-from prompt_toolkit.history import FileHistory
-from prompt_toolkit.formatted_text import HTML
 
+import translator_core as core
 
-app = typer.Typer()
+app = typer.Typer(
+    add_completion=False,
+    help="Chinese ⇄ English translator. A word opens its dictionary entry, a "
+    "sentence is translated. Run without arguments for an interactive session, "
+    "or pass the text directly: translator 投射",
+)
 console = Console()
 
-# Initialize the OpenAI client
-client = OpenAI(
-    api_key=os.getenv('DASHSCOPE_API_KEY', 'REDACTED_DASHSCOPE_API_KEY'),
-    base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
-)
+HISTORY_PATH = os.path.expanduser("~/.qwen_mt_history")
+INDENT = 4
 
-def detect_language(text: str) -> str:
+HEADWORD = "bold"
+PRONUNCIATION = "dim"
+ANSWER = "bold yellow"
+PART_OF_SPEECH = "italic blue"
+TERM = "bold"
+FRAME = "blue"
+
+
+def direction(plan: core.Plan) -> str:
+    return f"{core.display_name(plan.source)} → {core.display_name(plan.target)}"
+
+
+class EntryPrinter:
+    """Prints a dictionary entry line by line, in translate-shell's layout.
+
+    Each item only ever appends lines, so the entry can be printed while the
+    model is still writing it.
     """
-    Simple language detection based on character sets.
-    Returns 'Chinese' if Chinese characters are detected, 'English' otherwise.
-    """
-    # Check if text contains Chinese characters
-    chinese_pattern = re.compile(r'[\u4e00-\u9fff]+')
-    if chinese_pattern.search(text):
-        return "Chinese"
-    else:
-        return "English"
 
-def translate_text(
-    text: str, 
-    source_lang: str = "auto", 
-    target_lang: str = "English"
-) -> str:
-    """Translate text using Qwen-MT model"""
-    try:
-        messages = [
-            {
-                "role": "user",
-                "content": text
-            }
-        ]
+    def __init__(self, plan: core.Plan) -> None:
+        self.plan = plan
+        self.previous = ""
+        self.in_definitions = False
+        self._line(plan.text, HEADWORD)
 
-        translation_options = {
-            "source_lang": source_lang,
-            "target_lang": target_lang
-        }
-
-        completion = client.chat.completions.create(
-            model="qwen-mt-plus",
-            messages=messages,
-            extra_body={
-                "translation_options": translation_options
-            }
+    def _line(self, text: str = "", style: str = "", level: int = 0) -> None:
+        # Padding keeps the indent on wrapped lines, but renders nothing at all
+        # for empty text, so blank lines are printed directly.
+        if not text:
+            console.print()
+            return
+        console.print(
+            Padding(Text(text, style=style), (0, 0, 0, level * INDENT), expand=False)
         )
 
-        return completion.choices[0].message.content
-    except Exception as e:
-        console.print(f"[red]Error during translation: {str(e)}[/red]")
-        return ""
+    def _open_definitions(self) -> None:
+        if self.in_definitions:
+            return
+        self.in_definitions = True
+        self._line()
+        console.print(Text.assemble("Definitions of ", (self.plan.text, "underline")))
+        self._line(f"[ {direction(self.plan)} ]", PRONUNCIATION)
+
+    def feed(self, item: core.Item) -> None:
+        kind = item.kind
+        if kind == core.PHONETIC:
+            if self.previous:
+                # A second reading of the same headword starts a new block.
+                self._line()
+                self._line(self.plan.text, HEADWORD)
+                self.in_definitions = False
+            self._line(f"({item.text})", PRONUNCIATION)
+        elif kind == core.TRANSLATION:
+            self._line()
+            self._line(item.text, ANSWER)
+        elif kind == core.TRANSLATION_PHONETIC:
+            self._line(f"({item.text})", PRONUNCIATION)
+        elif kind == core.POS:
+            self._open_definitions()
+            self._line()
+            self._line(item.text, PART_OF_SPEECH)
+        elif kind == core.SENSE:
+            self._open_definitions()
+            self._line(item.text, TERM, level=1)
+            if item.extra:
+                self._line(item.extra, level=2)
+        elif kind == core.EXAMPLE:
+            if self.previous != core.EXAMPLE:
+                self._line()
+                self._line("Examples")
+            self._line(item.text, level=1)
+            if item.extra:
+                self._line(item.extra, PRONUNCIATION, level=2)
+        else:
+            self._line(item.text)
+        self.previous = kind
+
+
+def show_entry(plan: core.Plan) -> None:
+    printer = EntryPrinter(plan)
+    items = core.lookup(plan)
+    with console.status("Looking up…", spinner="dots"):
+        first = next(items, None)
+    if first is None:
+        raise RuntimeError("The dictionary returned an empty entry.")
+    printer.feed(first)
+    for item in items:
+        printer.feed(item)
+    console.print()
+
+
+def translation_panel(plan: core.Plan, text: str) -> Panel:
+    return Panel(
+        Text(text),
+        title=Text(direction(plan), style="italic"),
+        title_align="left",
+        border_style=FRAME,
+    )
+
+
+def show_translation(plan: core.Plan) -> None:
+    stream = core.translate(plan)
+    with console.status("Translating…", spinner="dots"):
+        text = next(stream, "")
+    if not text.strip():
+        raise RuntimeError("The translation came back empty.")
+    if not console.is_terminal:
+        # Piped output: just the translation, no frame.
+        for text in stream:
+            pass
+        print(text)
+        return
+    with Live(
+        translation_panel(plan, text), console=console, refresh_per_second=12
+    ) as live:
+        for text in stream:
+            live.update(translation_panel(plan, text))
+
+
+def show(plan: core.Plan) -> bool:
+    """Run one request and print the result. False when it failed."""
+    if not plan.text:
+        return True
+    try:
+        if plan.mode == core.DICT:
+            show_entry(plan)
+        else:
+            show_translation(plan)
+    except KeyboardInterrupt:
+        console.print("Cancelled", style="dim")
+        return False
+    except Exception as exc:
+        action = "Lookup" if plan.mode == core.DICT else "Translation"
+        console.print(f"[red]{action} failed:[/red] {escape(core.describe_error(exc))}")
+        return False
+    return True
+
 
 @app.command()
 def translate(
-    text: str,
-    source: str = typer.Option("auto", help="Source language (auto for auto-detection)"),
-    target: str = typer.Option("auto", help="Target language for translation")
+    text: List[str] = typer.Argument(..., help="A word, a phrase or a passage."),
+    source: str = typer.Option("auto", help="Source language; detected by default."),
+    target: str = typer.Option(
+        "auto", help="Target language; the other of Chinese and English by default."
+    ),
 ):
     """
-    Translate text using Qwen-MT model with automatic language detection.
-    If target language is not specified, Chinese text will be translated to English,
-    and English text will be translated to Chinese.
-    
-    Example usage:
-    python translator.py translate "你好，世界"
-    python translator.py translate "Hello, world"
-    python translator.py translate "Bonjour" --target "Chinese"
+    Translate once and exit.
+
+    A word or two-word phrase opens a dictionary entry; anything longer is
+    translated as a passage. Start the text with :en or :zh to pick the target
+    language, with :d or :t to force a dictionary entry or a plain translation.
     """
-    console.print(Panel(f"[bold blue]Qwen-MT Translator[/bold blue]", expand=False))
-    
-    # Auto-detect source language if not specified
-    if source == "auto":
-        source = detect_language(text)
-    
-    # Auto-determine target language if not specified
-    if target == "auto":
-        target = "English" if source == "Chinese" else "Chinese"
-    
-    # Show source text
-    console.print("[bold green]Source Text:[/bold green]")
-    console.print(Panel(text, title=f"[italic]{source}[/italic]", border_style="green"))
-    
-    # Perform translation
-    with console.status("[bold yellow]Translating...", spinner="clock"):
-        translated_text = translate_text(text, source, target)
-    
-    if translated_text:
-        # Show translated text
-        console.print("[bold blue]Translated Text:[/bold blue]")
-        console.print(Panel(translated_text, title=f"[italic]{target}[/italic]", border_style="blue"))
-    else:
-        console.print("[red]Translation failed.[/red]")
+    plan = core.make_plan(" ".join(text), source=source, target=target)
+    if not show(plan):
+        raise typer.Exit(code=1)
+
 
 @app.command()
 def interactive():
     """
-    Start interactive translation mode with automatic language detection.
-    Type 'quit' or 'exit' to stop. Ctrl+D also exits.
-    Ctrl+C cancels the current input line.
+    Translate line by line. Ctrl+D or "exit" quits; Ctrl+C cancels the line.
     """
-    console.print(Panel(
-        "[bold blue]Qwen-MT Interactive Translator[/bold blue]\n"
-        "Auto-detects language: Chinese <-> English\n"
-        "[dim]quit/exit to stop | Ctrl+D to exit | Ctrl+C to cancel input | Up/Down for history[/dim]",
-        expand=False,
-    ))
-
-    history_path = os.path.expanduser("~/.qwen_mt_history")
-    session: PromptSession[str] = PromptSession(
-        history=FileHistory(history_path),
+    console.print(
+        Panel(
+            "中文 ⇄ English, detected from what you type\n"
+            "A word opens its dictionary entry, a sentence gets translated\n"
+            "[dim]:en :zh set the target   :d :t force dictionary or translation\n"
+            "Ctrl+D or exit to quit   Up and Down for history[/dim]",
+            title=Text("QwenTrans", style="bold"),
+            title_align="left",
+            border_style=FRAME,
+            expand=False,
+        )
     )
-
+    session: PromptSession[str] = PromptSession(history=FileHistory(HISTORY_PATH))
     while True:
         try:
-            text = session.prompt(HTML("<ansigreen><b>Translate&gt; </b></ansigreen>"))
+            text = session.prompt(HTML("<ansigreen><b>›</b></ansigreen> ")).strip()
         except KeyboardInterrupt:
-            # Ctrl+C: cancel current input, continue loop
             continue
         except EOFError:
-            # Ctrl+D: exit
-            console.print("[bold blue]Goodbye![/bold blue]")
             break
-
-        if text.lower() in ['quit', 'exit']:
-            console.print("[bold blue]Goodbye![/bold blue]")
+        if text.lower() in ("quit", "exit"):
             break
+        show(core.make_plan(text))
 
-        if not text.strip():
-            continue
 
-        # Auto-detect source language
-        source = detect_language(text)
+def main() -> None:
+    args = sys.argv[1:]
+    if not args:
+        args = ["interactive"]
+    elif args[0] not in ("translate", "interactive") and not args[0].startswith("-"):
+        # `translator 投射` is short for `translator translate 投射`.
+        args = ["translate", *args]
+    app(args=args)
 
-        # Determine target language
-        target = "English" if source == "Chinese" else "Chinese"
-
-        console.print(f"[dim]{source} → {target}[/dim]")
-
-        # Perform translation
-        with console.status("[bold yellow]Translating...", spinner="clock"):
-            translated_text = translate_text(text, source, target)
-
-        if translated_text:
-            console.print(Panel(translated_text, title=f"[italic]{target}[/italic]", border_style="blue"))
-        else:
-            console.print("[red]Translation failed.[/red]")
-
-@app.callback(invoke_without_command=True)
-def callback(ctx: typer.Context):
-    """
-    Qwen-MT Translator CLI - A simple translation tool using Alibaba's Qwen-MT model.
-    Runs interactive mode by default if no subcommand is given.
-    """
-    if ctx.invoked_subcommand is None:
-        interactive()
 
 if __name__ == "__main__":
-    app()
+    main()
