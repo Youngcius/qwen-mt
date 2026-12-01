@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QwenTrans</title>
+<meta name="description" content="Chinese ⇄ English dictionary and translator on Qwen.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#E9ECF2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161B26" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="QwenTrans">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+  /* The palettes of the desktop app (translator_gui.py). */
+  :root {
+    --desk: #E9ECF2;
+    --page: #FBFCFE;
+    --rule: #D5DAE4;
+    --ink: #1B2540;
+    --faded: #6A748C;
+    --marker: #FFE14D;
+    --marker-ink: #1B2540;
+    --pen: #2F4FD0;
+    --pen-hover: #2743B4;
+    --pen-ink: #FFFFFF;
+    --hover: #DCE1EA;
+    --alert: #B4382A;
+
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    /* The annotation voice of a printed dictionary: an italic serif for Latin
+       text, and Kaiti, its conventional counterpart, for Chinese examples. */
+    --latin-annotation: Charter, Georgia, Cambria, serif;
+    --chinese-annotation: "Kaiti SC", STKaiti, KaiTi, "Songti SC", serif;
+
+    --margin: 26px;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --desk: #161B26;
+      --page: #1C2230;
+      --rule: #2D3649;
+      --ink: #E4E8F1;
+      --faded: #8D97AC;
+      --marker: #F4D650;
+      --marker-ink: #1B2233;
+      --pen: #7C9BFF;
+      --pen-hover: #93ADFF;
+      --pen-ink: #10162A;
+      --hover: #252D3F;
+      --alert: #FF9B85;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 13px/1.45 var(--sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection { background: var(--pen); color: var(--pen-ink); }
+  [hidden] { display: none !important; }
+
+  /* --- Layout ---------------------------------------------------------------
+     A phone stacks the pages: what you type, the controls, then the answer.
+     A wide screen opens the spread of the desktop app, controls underneath. */
+
+  .spread {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  .page {
+    background: var(--page);
+    padding: 16px calc(var(--margin) + env(safe-area-inset-right))
+      var(--margin) calc(var(--margin) + env(safe-area-inset-left));
+  }
+  .source { padding-top: calc(16px + env(safe-area-inset-top)); cursor: text; }
+  .output { flex: 1; padding-bottom: calc(var(--margin) + env(safe-area-inset-bottom)); }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px calc(16px + env(safe-area-inset-right))
+      10px calc(16px + env(safe-area-inset-left));
+    background: var(--desk);
+    border-block: 1px solid var(--rule);
+    flex-wrap: wrap; /* only the narrowest phones need a second row */
+    row-gap: 8px;
+  }
+
+  @media (min-width: 760px) {
+    .spread {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas: "source output" "bar bar";
+      height: 100dvh;
+    }
+    .page { overflow-y: auto; overscroll-behavior: contain; }
+    .source { grid-area: source; border-right: 1px solid var(--rule); }
+    .output { grid-area: output; padding-top: calc(16px + env(safe-area-inset-top)); }
+    .bar {
+      grid-area: bar;
+      border-bottom: none;
+      padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    }
+  }
+  /* --- Pages ---------------------------------------------------------------- */
+
+  .page-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+    margin-bottom: 6px;
+  }
+  .language { color: var(--faded); font-size: 12px; white-space: nowrap; }
+  .status {
+    flex: 1;
+    min-width: 0;
+    color: var(--faded);
+    font-size: 12px;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page-head .spacer { flex: 1; }
+
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 1.4em;
+    margin: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    resize: none;
+    overflow: hidden;
+    background: transparent;
+    color: var(--ink);
+    font: 28px/1.4 var(--sans);
+  }
+  textarea::placeholder { color: var(--faded); opacity: 0.75; }
+  .pronunciation { margin: 8px 0 0; color: var(--faded); font-size: 14px; }
+
+  .result { overflow-wrap: anywhere; cursor: auto; }
+  .result p { margin: 0; }
+  .translation { white-space: pre-wrap; line-height: 1.4; }
+  .answer { font-weight: 600; line-height: 1.35; }
+  .answer mark {
+    background: var(--marker);
+    color: var(--marker-ink);
+    padding: 0 0.22em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .note { color: var(--faded); font-size: 14px; }
+  .pos {
+    margin: 22px 0 4px !important;
+    color: var(--pen);
+    font: italic 16px/1.4 var(--latin-annotation);
+  }
+  .senses { border-collapse: collapse; }
+  .senses td { padding: 3px 0; vertical-align: baseline; }
+  .senses td:first-child { padding-right: 28px; font-size: 16px; font-weight: 600; }
+  .senses td:last-child { color: var(--faded); font-size: 14px; }
+  .example-latin { font: italic 16px/1.45 var(--latin-annotation); }
+  .example-chinese { font: 17px/1.45 var(--chinese-annotation); }
+  .plain { font-size: 15px; margin-top: 10px !important; }
+  .alert { color: var(--alert); font-size: 14px; white-space: pre-wrap; }
+
+  /* --- Controls --------------------------------------------------------------- */
+
+  button {
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 5px 12px;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+  }
+  button:focus-visible { outline: none; border-color: var(--pen); }
+  button:disabled { color: var(--rule); cursor: default; }
+  @media (hover: hover) {
+    button:hover:not(:disabled) { background: var(--hover); }
+  }
+  .small { font-size: 12px; padding: 3px 8px; color: var(--faded); }
+
+  .primary {
+    background: var(--pen);
+    color: var(--pen-ink);
+    font-weight: 600;
+    padding: 6px 16px;
+  }
+  /* Both labels share one cell, so the button keeps the longer one's width
+     and the bar never shifts when the route changes. */
+  .labels { display: inline-grid; }
+  .labels > span { grid-area: 1 / 1; }
+  .labels > .off { visibility: hidden; }
+  .primary:disabled { background: var(--rule); color: var(--page); }
+  @media (hover: hover) {
+    .primary:hover:not(:disabled) { background: var(--pen-hover); }
+  }
+  .primary:focus-visible { border-color: var(--ink); }
+  kbd { font: inherit; font-weight: 400; opacity: 0.75; margin-left: 0.5em; }
+
+  .segments { display: flex; }
+  .segments button {
+    color: var(--faded);
+    border: 1px solid var(--rule);
+    border-radius: 0;
+    padding: 4px 12px;
+  }
+  .segments button:first-child { border-radius: 7px 0 0 7px; }
+  .segments button:last-child { border-radius: 0 7px 7px 0; }
+  .segments button + button { border-left: none; }
+  .segments button[aria-checked="true"] { background: var(--rule); color: var(--ink); }
+  .actions { display: flex; gap: inherit; margin-left: auto; }
+
+  /* Fingers need bigger targets than a pointer. */
+  @media (pointer: coarse) {
+    button { min-height: 36px; font-size: 14px; }
+    .segments button { padding: 4px 11px; }
+    .small { min-height: 30px; font-size: 13px; }
+    kbd { display: none; }
+  }
+  @media (max-width: 380px) {
+    :root { --margin: 18px; }
+    .bar {
+      gap: 6px;
+      padding-left: calc(12px + env(safe-area-inset-left));
+      padding-right: calc(12px + env(safe-area-inset-right));
+    }
+    .segments button { padding: 4px 9px; }
+    button { padding-inline: 9px; }
+    .primary { padding-inline: 12px; }
+  }
+
+  /* --- Key dialog ------------------------------------------------------------- */
+
+  dialog {
+    width: min(420px, calc(100vw - 32px));
+    padding: 22px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--page);
+    color: var(--ink);
+  }
+  dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+  dialog h2 { margin: 0 0 8px; font-size: 17px; }
+  dialog p { margin: 0 0 14px; color: var(--faded); font-size: 13px; }
+  dialog input {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--desk);
+    color: var(--ink);
+    font: 16px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  dialog input:focus { outline: none; border-color: var(--pen); }
+  .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+</style>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main class="spread">
+  <section class="page source" id="source-page">
+    <header class="page-head">
+      <span class="language" id="source-language">中文 or English</span>
+      <span class="spacer"></span>
+      <button class="small" id="key-button" type="button">API key</button>
+    </header>
+    <textarea id="input" rows="1" placeholder="Type a word or a passage"
+      aria-label="Text to look up or translate" autocomplete="off"
+      autocapitalize="off" spellcheck="false" enterkeyhint="go"></textarea>
+    <p class="pronunciation" id="pronunciation" hidden></p>
+  </section>
+
+  <div class="bar">
+    <div class="segments" role="radiogroup" aria-label="Route">
+      <button type="button" role="radio" aria-checked="true" data-mode="auto"
+        title="Decide from the length of the text">Auto</button>
+      <button type="button" role="radio" aria-checked="false" data-mode="dict"
+        title="Always open a dictionary entry">Word</button>
+      <button type="button" role="radio" aria-checked="false" data-mode="mt"
+        title="Always translate as a passage">Text</button>
+    </div>
+    <div class="actions">
+      <button type="button" id="clear" title="Clear both pages (Esc)">Clear</button>
+      <button type="button" class="primary" id="run" disabled>
+        <span class="labels"><span data-mode="dict" class="off">Look up</span><span data-mode="mt">Translate</span></span><kbd id="run-keys"></kbd>
+      </button>
+    </div>
+  </div>
+
+  <section class="page output" id="output-page">
+    <header class="page-head">
+      <span class="language" id="target-language"></span>
+      <span class="status" id="status" role="status"></span>
+      <button class="small" id="copy" type="button" disabled>Copy</button>
+    </header>
+    <div class="result" id="output" aria-live="polite"></div>
+  </section>
+</main>
+
+<dialog id="key-dialog" aria-labelledby="key-title">
+  <form method="dialog" id="key-form">
+    <h2 id="key-title">DashScope API key</h2>
+    <p>QwenTrans calls Qwen straight from this device. The key is saved only
+      in this browser and sent only to DashScope.</p>
+    <input id="key-input" type="text" placeholder="sk-…" autocomplete="off"
+      autocapitalize="off" autocorrect="off" spellcheck="false"
+      aria-label="DashScope API key">
+    <div class="dialog-buttons">
+      <button type="button" id="key-cancel">Cancel</button>
+      <button type="submit" class="primary" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "QwenTrans",
+  "short_name": "QwenTrans",
+  "description": "Chinese ⇄ English dictionary and translator on Qwen.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FBFCFE",
+  "theme_color": "#E9ECF2",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -83,12 +83,37 @@ Shortcuts (Cmd on macOS, Ctrl elsewhere):
 - Copy the translation: Cmd+Shift+C
 - Stop a running request, or clear both pages: Esc
 
+## Web app (iPhone)
+
+The same app runs in the browser at <https://youngcius.github.io/qwen-mt/>.
+It calls DashScope straight from the device, so there is no server; the API
+key is entered on first use and kept only in that browser.
+
+To install it on an iPhone, open the address in Safari, tap Share, then
+"Add to Home Screen". It opens full screen, without the address bar, and
+follows the system's light or dark appearance. A home-screen app keeps its
+own storage, separate from Safari, so enter the key inside it.
+
+On a phone the keyboard's return key runs the request. On a computer it
+keeps the desktop shortcuts. Adding `?q=<text>` to the address looks the
+text up straight away, which lets a Shortcut or bookmark hand text over.
+
+Every push to `master` that touches `web/` publishes it again through
+`.github/workflows/pages.yml`. To try it locally:
+
+```bash
+python -m http.server -d web 8000   # then open http://localhost:8000
+```
+
 ## Code layout
 
 - `translator_core.py`: routing, prompts and the two streaming API calls,
   shared by both clients. The models are two constants at the top.
 - `translator.py`: the terminal client.
 - `translator_gui.py`: the desktop app.
+- `web/core.js`: a port of `translator_core.py` for the web app. Keep its
+  prompts and routing in step with the Python file.
+- `web/app.js`, `web/index.html`: the web app itself.
 
 ## Release Builds
 
@@ -119,8 +144,9 @@ release/QwenTrans-0.2.0-macOS.dmg
 ```
 
 The macOS icon, `build_assets/QwenTrans.icns`, is generated from the favicon
-with the margins and rounded tile that the Dock expects. After changing the
-favicon, regenerate it:
+with the margins and rounded tile that the Dock expects. The same script
+writes the web app's full-bleed home-screen icons into `web/`. After changing
+the favicon, regenerate them:
 
 ```bash
 python scripts/make_icon.py
