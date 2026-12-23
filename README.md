@@ -9,9 +9,9 @@
 </p>
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-![QwenTrans desktop dictionary showing pronunciation, English senses, and a bilingual example for 余晖](docs/images/desktop-dictionary.png)
+![QwenTrans desktop dictionary showing pronunciation, English senses, and bilingual examples for 余晖](docs/images/desktop-dictionary.png)
 
-Look up **余晖** to get *afterglow*, its pronunciation, and a bilingual example.
+Look up **余晖** to get *afterglow*, its pronunciation, and bilingual examples.
 Paste a sentence or passage to get a translation. **Auto** picks the mode for
 you, and **Word** and **Text** let you choose it yourself.
 
