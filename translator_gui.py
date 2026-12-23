@@ -66,6 +66,7 @@ CHINESE_ANNOTATION = "'Kaiti SC', 'STKaiti', 'KaiTi'"
 class Palette:
     desk: str  # the bar under the spread
     page: str
+    answer: str
     rule: str  # gutter and hairlines
     ink: str
     faded: str  # secondary text
@@ -79,9 +80,10 @@ class Palette:
 
 
 DARK = Palette(
-    desk="#161B26",
-    page="#1C2230",
-    rule="#2D3649",
+    desk="#11121A",
+    page="#12131E",
+    answer="#171823",
+    rule="#34363C",
     ink="#E4E8F1",
     faded="#8D97AC",
     marker="#F4D650",
@@ -89,13 +91,14 @@ DARK = Palette(
     pen="#7C9BFF",
     pen_hover="#93ADFF",
     pen_ink="#10162A",
-    hover="#252D3F",
+    hover="#292B32",
     alert="#FF9B85",
 )
 
 LIGHT = Palette(
     desk="#E9ECF2",
     page="#FBFCFE",
+    answer="#FBFCFE",
     rule="#D5DAE4",
     ink="#1B2540",
     faded="#6A748C",
@@ -121,12 +124,13 @@ def stylesheet(p: Palette) -> str:
         "qlineargradient(x1:0, y1:0, x2:1, y2:0, "
         f"stop:0 {p.page}, stop:{before:.4f} {p.page}, "
         f"stop:{before + 0.0001:.4f} {p.rule}, stop:{after:.4f} {p.rule}, "
-        f"stop:{after + 0.0001:.4f} {p.page}, stop:1 {p.page})"
+        f"stop:{after + 0.0001:.4f} {p.answer}, stop:1 {p.answer})"
     )
     return f"""
     QMainWindow, #bar {{ background: {p.desk}; }}
     #bar {{ border-top: 1px solid {p.rule}; }}
     #page {{ background: {p.page}; }}
+    #answerPage {{ background: {p.answer}; }}
     #language {{ color: {p.faded}; font-size: 12px; }}
     QSplitter::handle {{ background: {gutter}; }}
 
@@ -365,7 +369,7 @@ class TranslatorWindow(QMainWindow):
         splitter.setChildrenCollapsible(False)
         splitter.setHandleWidth(GUTTER)
         splitter.addWidget(self._page(self.source_language, self.source_edit))
-        splitter.addWidget(self._page(self.target_language, self.output))
+        splitter.addWidget(self._page(self.target_language, self.output, name="answerPage"))
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([10_000, 10_000])
@@ -457,8 +461,8 @@ class TranslatorWindow(QMainWindow):
         self.source_edit.setFocus()
 
     @staticmethod
-    def _page(language: QLabel, editor: QWidget) -> QWidget:
-        page = QWidget(objectName="page")
+    def _page(language: QLabel, editor: QWidget, *, name: str = "page") -> QWidget:
+        page = QWidget(objectName=name)
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 16, 0, 0)
         layout.setSpacing(0)

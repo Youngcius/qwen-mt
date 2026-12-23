@@ -7,7 +7,7 @@
 <meta name="description" content="Chinese ⇄ English dictionary and translator on Qwen.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#E9ECF2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#161B26" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#12131E" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="QwenTrans">
@@ -20,6 +20,7 @@
   :root {
     --desk: #E9ECF2;
     --page: #FBFCFE;
+    --answer: #FBFCFE;
     --rule: #D5DAE4;
     --ink: #1B2540;
     --faded: #6A748C;
@@ -43,9 +44,10 @@
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --desk: #161B26;
-      --page: #1C2230;
-      --rule: #2D3649;
+      --desk: #11121A;
+      --page: #12131E;
+      --answer: #171823;
+      --rule: #34363C;
       --ink: #E4E8F1;
       --faded: #8D97AC;
       --marker: #F4D650;
@@ -53,7 +55,7 @@
       --pen: #7C9BFF;
       --pen-hover: #93ADFF;
       --pen-ink: #10162A;
-      --hover: #252D3F;
+      --hover: #292B32;
       --alert: #FF9B85;
     }
   }
@@ -85,7 +87,11 @@
       var(--margin) calc(var(--margin) + env(safe-area-inset-left));
   }
   .source { padding-top: calc(16px + env(safe-area-inset-top)); cursor: text; }
-  .output { flex: 1; padding-bottom: calc(var(--margin) + env(safe-area-inset-bottom)); }
+  .output {
+    background: var(--answer);
+    flex: 1;
+    padding-bottom: calc(var(--margin) + env(safe-area-inset-bottom));
+  }
   .bar {
     display: flex;
     align-items: center;
