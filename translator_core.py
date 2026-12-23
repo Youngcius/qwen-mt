@@ -19,7 +19,6 @@ from typing import Iterable, Iterator, Optional
 from openai import OpenAI
 
 BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-DEFAULT_API_KEY = "REDACTED_DASHSCOPE_API_KEY"
 
 # qwen3.8-flash writes clearly better entries than the older qwen-flash for
 # about 0.4 s more time to first token; swap it here if speed matters more.
@@ -39,8 +38,11 @@ _client: Optional[OpenAI] = None
 def client() -> OpenAI:
     global _client
     if _client is None:
+        api_key = os.getenv("DASHSCOPE_API_KEY")
+        if not api_key:
+            raise RuntimeError("Set the DASHSCOPE_API_KEY environment variable to use QwenTrans.")
         _client = OpenAI(
-            api_key=os.getenv("DASHSCOPE_API_KEY") or DEFAULT_API_KEY,
+            api_key=api_key,
             base_url=BASE_URL,
             timeout=30.0,
             max_retries=1,
